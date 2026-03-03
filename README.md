@@ -2,17 +2,21 @@
 
 A browser-based tool for batch-processing Swedish company financial data exported from [Business Retriever](https://www.retriever.info/). Upload multiple `.xlsx` files, get a clean structured CSV ready for analysis in Python, R, or Excel.
 
+> **Note:** This tool is specifically designed for Business Retriever's business report Excel exports. It does not extract all data available in those files — it targets the fields needed for DuPont analysis, along with supporting financial data that is commonly useful alongside it.
+
 ---
 
 ## Use Case
 
-Business Retriever exports one Excel file per company. If you're analysing a portfolio of Swedish startups or companies, manually consolidating dozens of files is tedious and error-prone. This tool automates that — drop in a folder of exports, and get a single tidy CSV with one row per company per year, with all key financial metrics already extracted and validated.
+Business Retriever exports one Excel file per company. If you're analysing a portfolio of Swedish startups or companies, manually consolidating dozens of files is tedious and error-prone. This tool automates that — drop in a folder of exports, and get a single tidy CSV with one row per company per year, covering the financial metrics relevant for DuPont-based analysis.
 
 It's built for researchers, analysts, and students who need structured financial panel data on Swedish companies for statistical analysis, survival modelling, or growth analysis.
 
 ---
 
 ## What It Extracts
+
+The tool does not attempt to extract every field in the Business Retriever report. It selects the fields required for a DuPont decomposition (ROE, net profit margin, asset turnover, leverage) and pulls in supplementary data — income statement items, balance sheet totals, and a few operational metrics — that are typically useful in the same analysis context.
 
 Each row in the output represents one company-year and includes:
 
