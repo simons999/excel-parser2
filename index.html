@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Swedish Startup Financial Data Extractor</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f7f7f5;
+    --surface: #ffffff;
+    --border: #e0ddd8;
+    --border-focus: #8a8680;
+    --text: #1a1a1a;
+    --text-secondary: #5c5955;
+    --accent: #2c5f8a;
+    --accent-hover: #1e4468;
+    --success: #3a7d44;
+    --warning: #b8860b;
+    --error: #a63d40;
+    --radius: 6px;
+    --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --mono: 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', 'Consolas', monospace;
+  }
+
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    min-height: 100vh;
+  }
+
+  .container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  /* --- Header --- */
+  header { margin-bottom: 40px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+  header h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.3px; margin-bottom: 6px; }
+  header p { font-size: 14px; color: var(--text-secondary); }
+
+  /* --- Sections --- */
+  section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  section h2 {
+    font-size: 14px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.5px; color: var(--text-secondary); margin-bottom: 16px;
+  }
+
+  /* --- Drop zone --- */
+  .drop-zone {
+    border: 2px dashed var(--border); border-radius: var(--radius);
+    padding: 48px 24px; text-align: center; cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .drop-zone:hover, .drop-zone.dragover { border-color: var(--accent); background: #f0f4f8; }
+  .drop-zone p { color: var(--text-secondary); font-size: 15px; }
+  .drop-zone p:first-child { font-size: 16px; color: var(--text); margin-bottom: 6px; }
+  .drop-zone .hint { font-size: 13px; margin-top: 12px; }
+  .file-inputs { display: flex; gap: 12px; justify-content: center; margin-top: 16px; }
+  .file-inputs label {
+    font-size: 13px; color: var(--accent); cursor: pointer;
+    padding: 6px 14px; border: 1px solid var(--accent); border-radius: var(--radius);
+    transition: background 0.15s;
+  }
+  .file-inputs label:hover { background: #eef3f8; }
+  .file-inputs input { display: none; }
+  .file-count { margin-top: 16px; font-size: 14px; color: var(--text-secondary); }
+  .file-count strong { color: var(--text); }
+
+  /* --- Buttons --- */
+  .actions { display: flex; gap: 12px; align-items: center; margin-top: 20px; flex-wrap: wrap; }
+  button {
+    font-family: var(--font); font-size: 14px; font-weight: 500;
+    padding: 10px 24px; border: none; border-radius: var(--radius);
+    cursor: pointer; transition: background 0.15s, opacity 0.15s;
+  }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-success:hover:not(:disabled) { background: #2e6336; }
+  .btn-outline { background: transparent; color: var(--text-secondary); border: 1px solid var(--border); }
+  .btn-outline:hover:not(:disabled) { background: var(--bg); border-color: var(--border-focus); }
+  .btn-sm { padding: 6px 14px; font-size: 12px; }
+
+  /* --- Progress --- */
+  .progress-wrap { flex: 1; }
+  .progress-bar-outer { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; margin-bottom: 4px; }
+  .progress-bar-inner { height: 100%; width: 0%; background: var(--accent); border-radius: 3px; transition: width 0.2s; }
+  .progress-label { font-size: 12px; color: var(--text-secondary); }
+
+  /* --- Log --- */
+  .log-area {
+    margin-top: 16px; max-height: 200px; overflow-y: auto;
+    font-family: var(--mono); font-size: 12px; line-height: 1.7;
+    background: #fafaf8; border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 12px;
+  }
+  .log-area div { white-space: nowrap; }
+  .log-info { color: var(--text-secondary); }
+  .log-ok { color: var(--success); }
+  .log-warn { color: var(--warning); }
+  .log-err { color: var(--error); }
+
+  /* --- Stats --- */
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px; margin-bottom: 20px;
+  }
+  .stat-card { background: var(--bg); border-radius: var(--radius); padding: 14px 16px; }
+  .stat-card .label {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.4px; color: var(--text-secondary); margin-bottom: 4px;
+  }
+  .stat-card .value { font-size: 22px; font-weight: 600; letter-spacing: -0.5px; }
+  .stat-card .detail { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+  /* --- Warnings panel --- */
+  .warnings-panel {
+    background: #fef9ee; border: 1px solid #e8dcc4; border-radius: var(--radius);
+    padding: 14px 16px; margin-bottom: 20px; font-size: 13px;
+  }
+  .warnings-panel h3 {
+    font-size: 12px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.4px; color: var(--warning); margin-bottom: 8px;
+  }
+  .warnings-panel ul { list-style: none; padding: 0; }
+  .warnings-panel li { padding: 2px 0; color: #6b5a2e; }
+  .warnings-panel li::before { content: "! "; font-weight: 700; color: var(--warning); }
+
+  /* --- Tabs --- */
+  .tab-bar {
+    display: flex; gap: 0; border-bottom: 2px solid var(--border); margin-bottom: 20px;
+  }
+  .tab-btn {
+    padding: 8px 20px; font-size: 13px; font-weight: 500; border: none;
+    background: none; color: var(--text-secondary); cursor: pointer;
+    border-bottom: 2px solid transparent; margin-bottom: -2px;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* --- Preview table --- */
+  .table-wrap {
+    overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius);
+    max-height: 520px; overflow-y: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-family: var(--mono); white-space: nowrap; }
+  thead th {
+    position: sticky; top: 0; z-index: 1; background: #f0efec; font-weight: 600;
+    text-align: left; padding: 8px 10px; border-bottom: 2px solid var(--border);
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.3px; color: var(--text-secondary);
+  }
+  tbody td { padding: 6px 10px; border-bottom: 1px solid #f0efec; }
+  tbody tr:hover { background: #fafaf8; }
+  tbody td.num { text-align: right; }
+  td.clickable {
+    cursor: pointer; color: var(--accent); text-decoration: underline;
+    text-decoration-color: transparent; transition: text-decoration-color 0.15s;
+  }
+  td.clickable:hover { text-decoration-color: var(--accent); }
+  td.val-check { color: var(--warning); font-weight: 600; }
+  td.val-ok { color: var(--success); }
+  .preview-actions { display: flex; gap: 12px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .preview-note { font-size: 12px; color: var(--text-secondary); }
+  .filter-label {
+    font-size: 12px; background: var(--accent); color: #fff;
+    padding: 3px 10px 3px 12px; border-radius: 12px; display: inline-flex;
+    align-items: center; gap: 6px;
+  }
+  .filter-label button {
+    background: none; border: none; color: #fff; font-size: 14px; cursor: pointer;
+    padding: 0 2px; line-height: 1; opacity: 0.7;
+  }
+  .filter-label button:hover { opacity: 1; }
+
+  /* --- Data Quality tab --- */
+  .quality-section { margin-bottom: 24px; }
+  .quality-section h3 {
+    font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 10px;
+  }
+  .quality-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .quality-table th {
+    text-align: left; padding: 6px 10px; font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: 0.3px; color: var(--text-secondary);
+    border-bottom: 2px solid var(--border); background: var(--bg);
+  }
+  .quality-table td { padding: 6px 10px; border-bottom: 1px solid #f0efec; }
+  .quality-table tr:hover { background: #fafaf8; }
+  .quality-table .tag {
+    display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px;
+    border-radius: 3px;
+  }
+  .tag-ok { background: #e8f5e9; color: var(--success); }
+  .tag-warn { background: #fef3e2; color: var(--warning); }
+  .tag-err { background: #fde8e8; color: var(--error); }
+  .quality-empty {
+    font-size: 13px; color: var(--text-secondary); padding: 12px 0;
+    font-style: italic;
+  }
+
+  /* --- Toast --- */
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--text); color: #fff; padding: 10px 20px; border-radius: var(--radius);
+    font-size: 13px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 100;
+  }
+  .toast.show { opacity: 1; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <h1>Swedish Startup Financial Data Extractor</h1>
+    <p>Batch-process Business Retriever Excel files. Extracts key ratios, income statement and balance sheet data with DuPont decomposition for survival and growth analysis.</p>
+  </header>
+
+  <!-- Upload -->
+  <section id="sec-upload">
+    <h2>Upload Files</h2>
+    <div class="drop-zone" id="drop-zone">
+      <p>Drag and drop .xlsx files here</p>
+      <p>or use the buttons below</p>
+      <div class="file-inputs">
+        <label>Select files<input type="file" id="input-files" multiple accept=".xlsx"></label>
+        <label>Select folder<input type="file" id="input-folder" webkitdirectory accept=".xlsx"></label>
+      </div>
+      <p class="hint">Accepts Business Retriever .xlsx exports with a "Bokslutsdata" sheet</p>
+    </div>
+    <div class="file-count hidden" id="file-count"></div>
+    <div class="actions">
+      <button class="btn-primary" id="btn-process" disabled>Process Files</button>
+      <button class="btn-outline" id="btn-clear" disabled>Clear</button>
+    </div>
+  </section>
+
+  <!-- Processing -->
+  <section id="sec-processing" class="hidden">
+    <h2>Processing</h2>
+    <div class="progress-wrap">
+      <div class="progress-bar-outer"><div class="progress-bar-inner" id="progress-bar"></div></div>
+      <div class="progress-label" id="progress-label">0 / 0 files</div>
+    </div>
+    <div class="log-area" id="log-area"></div>
+  </section>
+
+  <!-- Results -->
+  <section id="sec-results" class="hidden">
+    <h2>Results</h2>
+    <div class="stats-grid" id="stats-grid"></div>
+    <div id="warnings-container"></div>
+    <div class="actions" style="margin-top:0; margin-bottom: 16px;">
+      <button class="btn-success" id="btn-download">Download CSV</button>
+    </div>
+
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="tab-preview">Preview</button>
+      <button class="tab-btn" data-tab="tab-quality">Data Quality</button>
+    </div>
+
+    <div id="tab-preview" class="tab-content active">
+      <div id="filter-bar" class="hidden" style="margin-bottom:10px;"></div>
+      <div class="table-wrap" id="table-wrap"></div>
+      <div class="preview-actions">
+        <span class="preview-note" id="preview-note"></span>
+        <button class="btn-outline btn-sm" id="btn-copy">Copy to clipboard</button>
+      </div>
+    </div>
+
+    <div id="tab-quality" class="tab-content"></div>
+  </section>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+// ============================================================
+// Parser
+// ============================================================
+function parseFile(arrayBuffer, fileName) {
+  const wb = XLSX.read(arrayBuffer, { type: 'array' });
+  const ws = wb.Sheets['Bokslutsdata'];
+  if (!ws) throw new Error(`Sheet "Bokslutsdata" not found`);
+
+  const range = XLSX.utils.decode_range(ws['!ref']);
+
+  function cell(r, c) {
+    const addr = XLSX.utils.encode_cell({ r, c });
+    const cl = ws[addr];
+    return cl ? cl.v : null;
+  }
+
+  let companyRaw = '', orgRaw = '', branchRaw = '';
+  for (let r = 0; r <= 10; r++) {
+    const val = cell(r, 0);
+    if (typeof val !== 'string') continue;
+    const trimmed = val.trim();
+    if (trimmed.includes('(Bolagsdata)') || trimmed.includes('(Koncerndata)')) companyRaw = trimmed;
+    else if (trimmed.startsWith('Org. nr.') || trimmed.startsWith('Org.nr.')) orgRaw = trimmed;
+    else if (trimmed.startsWith('Bransch:')) branchRaw = trimmed;
+  }
+
+  const company_name = companyRaw.replace(/\s*\(.*?\)\s*$/, '').trim();
+  const data_source = companyRaw.includes('(Koncerndata)') ? 'Koncern' : 'Bolaget';
+  const orgMatch = orgRaw.match(/(\d{6})-?(\d{4})/);
+  const company_id = orgMatch ? orgMatch[1] + orgMatch[2] : '';
+  const branch = branchRaw.replace(/^Bransch:\s*/, '').trim();
+
+  let headerRow = -1;
+  const years = [];
+  for (let r = 0; r <= 20; r++) {
+    const val = cell(r, 0);
+    if (typeof val === 'string' && val.trim() === 'Nyckeltal') {
+      headerRow = r;
+      for (let c = 1; c <= range.e.c; c++) {
+        const yr = cell(r, c);
+        if (yr && typeof yr === 'string' && /^\d{4}-\d{2}$/.test(yr.trim())) {
+          years.push({ col: c, label: yr.trim() });
+        }
+      }
+      break;
+    }
+  }
+  if (headerRow === -1) throw new Error(`Header row "Nyckeltal" not found`);
+
+  function isSectionHeader(r) {
+    const colB = cell(r, 1);
+    return typeof colB === 'string' && /^\d{4}-\d{2}$/.test(colB.trim());
+  }
+
+  function parseValue(raw) {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === 'number') return raw;
+    if (typeof raw === 'string') {
+      const trimmed = raw.trim();
+      if (trimmed === '-' || trimmed === '') return null;
+      const num = Number(trimmed.replace(/\s/g, ''));
+      return isNaN(num) ? null : num;
+    }
+    return null;
+  }
+
+  const keyRatioLabels = {
+    'Antal anställda': 'employees',
+    'Förändring av omsättning (%)': 'revenue_growth',
+    'Avkastning på eget kapital (%)': 'roe',
+    'Rörelsemarginal (%)': 'operating_margin',
+    'Vinstmarginal (%)': 'net_profit_margin',
+    'Soliditet (%)': 'soliditet',
+    'Kapitalets omsättningshastighet (%)': 'asset_turnover',
+    'Skuldsättningsgrad (%)': 'debt_ratio',
+    'Du Pont-modellen (%)': 'dupont_check',
+    'Kassalikviditet (%)': 'kassalikviditet',
+    'Räntetäckningsgrad (%)': 'rantetackningsgrad',
+    'Bruttovinstmarginal (%)': 'gross_margin',
+    'Avkastning på totalt kapital (%)': 'return_on_assets',
+    'Omsättning per anställd': 'revenue_per_employee',
+    'Rörelsekapital': 'working_capital',
+    'Rörelseresultat före avskrivningar, EBITDA': 'ebitda',
+  };
+  const incomeLabels = {
+    'Omsättning': 'revenue', 'Personalkostnader': 'personnel_costs',
+    'Rörelseresultat (EBIT)': 'ebit', 'Nettoomsättning': 'net_revenue',
+  };
+  const balanceLabels = {
+    'Totala tillgångar': 'total_assets', 'S:a eget kapital': 'total_equity',
+    'Kassa och bank': 'cash',
+    'S:a kortfristiga skulder': 'short_term_debt',
+    'S:a långfristiga skulder': 'long_term_debt',
+    'Skulder till kreditinstitut, korta': 'bank_debt_short',
+    'Skulder till kreditinstitut, långa': 'bank_debt_long',
+  };
+  const otherLabels = { 'Utdelning': 'dividends' };
+
+  const yearMap = {};
+  for (const y of years) yearMap[y.col] = { year: y.label };
+
+  let currentSection = 'nyckeltal';
+  for (let r = headerRow + 1; r <= range.e.r; r++) {
+    const labelRaw = cell(r, 0);
+    if (labelRaw === null || labelRaw === undefined) continue;
+    const label = String(labelRaw).trim();
+    if (label === '') continue;
+
+    if (isSectionHeader(r)) {
+      if (label === 'Årets resultat') currentSection = 'income';
+      else if (label === 'Balansräkning') currentSection = 'balance';
+      else if (label === 'Övrig information') currentSection = 'other';
+      continue;
+    }
+
+    let varName = null;
+    if (currentSection === 'nyckeltal') varName = keyRatioLabels[label];
+    else if (currentSection === 'income') {
+      varName = incomeLabels[label];
+      if (label === 'Årets resultat') varName = 'net_income';
+    }
+    else if (currentSection === 'balance') varName = balanceLabels[label];
+    else if (currentSection === 'other') varName = otherLabels[label];
+
+    if (!varName) continue;
+    for (const y of years) {
+      yearMap[y.col][varName] = parseValue(cell(r, y.col));
+    }
+  }
+
+  const yearData = years.map(y => {
+    const d = yearMap[y.col];
+
+    // Leverage: total_equity must be strictly positive (soliditet <= 0 → null)
+    d.leverage = (d.total_equity != null && d.total_equity > 0 && d.total_assets != null)
+      ? d.total_assets / d.total_equity : null;
+
+    // Retention ratio: net_income must be non-zero
+    if (d.dividends != null && d.net_income != null &&
+        typeof d.dividends === 'number' && typeof d.net_income === 'number' && d.net_income !== 0) {
+      d.retention_ratio = 1 - (d.dividends / d.net_income);
+    } else {
+      d.retention_ratio = null;
+    }
+
+    d.sgr = (d.roe != null && d.retention_ratio != null)
+      ? d.roe * d.retention_ratio / 100 : null;
+
+    return d;
+  });
+
+  return {
+    metadata: { company_name, company_id, data_source, branch, fileName },
+    yearData,
+  };
+}
+
+// ============================================================
+// Grouper
+// ============================================================
+function groupFiles(parsedResults) {
+  const byCompany = {};
+  for (const result of parsedResults) {
+    const id = result.metadata.company_id;
+    if (!byCompany[id]) {
+      byCompany[id] = { company_name: result.metadata.company_name, branch: result.metadata.branch, sources: {} };
+    }
+    byCompany[id].sources[result.metadata.data_source] = result;
+  }
+
+  const output = [];
+  for (const [company_id, group] of Object.entries(byCompany)) {
+    const koncern = group.sources['Koncern'];
+    const bolaget = group.sources['Bolaget'];
+    const koncernByYear = {}, bolagetByYear = {};
+    if (koncern) for (const yd of koncern.yearData) koncernByYear[yd.year] = yd;
+    if (bolaget) for (const yd of bolaget.yearData) bolagetByYear[yd.year] = yd;
+
+    const allYears = [], seen = new Set();
+    for (const src of [koncern, bolaget].filter(Boolean)) {
+      for (const yd of src.yearData) {
+        if (!seen.has(yd.year)) { seen.add(yd.year); allYears.push(yd.year); }
+      }
+    }
+
+    for (const year of allYears) {
+      const k = koncernByYear[year], b = bolagetByYear[year];
+      let chosen, data_source;
+      if (k && b) {
+        if (k.revenue != null && k.revenue > 0) { chosen = k; data_source = 'Koncern'; }
+        else { chosen = b; data_source = 'Bolaget'; }
+      } else if (k) { chosen = k; data_source = 'Koncern'; }
+      else { chosen = b; data_source = 'Bolaget'; }
+
+      const row = { company_id, company_name: group.company_name, year, data_source };
+      for (const [key, val] of Object.entries(chosen)) {
+        if (key !== 'year') row[key] = val;
+      }
+      output.push(row);
+    }
+  }
+  return output;
+}
+
+// ============================================================
+// Computed quality columns
+// ============================================================
+const COMPLETENESS_FIELDS = ['roe', 'operating_margin', 'net_profit_margin', 'asset_turnover', 'soliditet'];
+
+function computeQualityColumns(rows, warnings) {
+  for (const r of rows) {
+    // completeness: count of non-null core DuPont fields (0-5)
+    r.completeness = COMPLETENESS_FIELDS.filter(f => r[f] != null).length;
+
+    // dupont_valid: check if npm * at * leverage ≈ roe
+    const npm = r.net_profit_margin, at = r.asset_turnover, lev = r.leverage, roe = r.roe;
+    if (npm == null && at == null && lev == null && roe == null) {
+      r.dupont_valid = '';
+    } else if (npm != null && at != null && lev != null && roe != null) {
+      const calc = npm * at * lev;
+      r.dupont_valid = Math.abs(calc - roe) < 5 ? 'OK' : 'CHECK';
+    } else {
+      r.dupont_valid = 'CHECK';
+    }
+
+    // excess_growth: revenue_growth - sgr
+    if (r.revenue_growth != null && r.sgr != null) {
+      r.excess_growth = r.revenue_growth - r.sgr;
+    } else {
+      r.excess_growth = null;
+    }
+
+    // Flag dividends > net_income (paying out more than earned)
+    if (r.dividends != null && r.net_income != null &&
+        r.dividends > 0 && r.net_income > 0 && r.dividends > r.net_income) {
+      warnings.push(`${r.company_name} ${r.year}: dividends (${r.dividends}) > net income (${r.net_income})`);
+    }
+  }
+}
+
+// ============================================================
+// CSV
+// ============================================================
+const CSV_COLUMNS = [
+  'company_id','company_name','year','roe','operating_margin','net_profit_margin',
+  'asset_turnover','soliditet','leverage','revenue_growth','net_income','dividends',
+  'revenue','total_assets','total_equity','employees','debt_ratio','ebit',
+  'personnel_costs','retention_ratio','sgr',
+  'kassalikviditet','rantetackningsgrad','gross_margin','return_on_assets',
+  'revenue_per_employee','net_revenue','ebitda','cash','short_term_debt',
+  'long_term_debt','bank_debt_short','bank_debt_long','working_capital',
+  'dupont_check','dupont_valid','completeness','excess_growth','data_source'
+];
+
+function rowIsEmpty(row) {
+  const dataFields = CSV_COLUMNS.filter(f =>
+    !['company_id','company_name','year','data_source','dupont_valid','completeness','excess_growth'].includes(f));
+  return dataFields.every(f => row[f] === null || row[f] === undefined);
+}
+
+function buildCSV(rows) {
+  function esc(val) {
+    if (val === null || val === undefined) return '';
+    const s = String(val);
+    return (s.includes(',') || s.includes('"') || s.includes('\n'))
+      ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  const lines = [CSV_COLUMNS.join(',')];
+  for (const row of rows) {
+    lines.push(CSV_COLUMNS.map(col => {
+      const v = row[col];
+      if (v === null || v === undefined) return '';
+      if (v === '') return '';
+      if (typeof v === 'number') {
+        return Number.isInteger(v) ? String(v) : v.toFixed(6).replace(/\.?0+$/, '');
+      }
+      return esc(v);
+    }).join(','));
+  }
+  return lines.join('\n');
+}
+
+// ============================================================
+// UI
+// ============================================================
+const $ = id => document.getElementById(id);
+const $dropZone = $('drop-zone'), $inputFiles = $('input-files'), $inputFolder = $('input-folder');
+const $fileCount = $('file-count'), $btnProcess = $('btn-process'), $btnClear = $('btn-clear');
+const $secProcessing = $('sec-processing'), $progressBar = $('progress-bar');
+const $progressLabel = $('progress-label'), $logArea = $('log-area');
+const $secResults = $('sec-results'), $statsGrid = $('stats-grid');
+const $warningsContainer = $('warnings-container'), $btnDownload = $('btn-download');
+const $tableWrap = $('table-wrap'), $previewNote = $('preview-note');
+const $btnCopy = $('btn-copy'), $filterBar = $('filter-bar');
+const $tabQuality = $('tab-quality'), $toast = $('toast');
+
+let collectedFiles = new Map();
+let csvBlob = null;
+let allRows = [];       // full sorted results for preview filtering
+let previewFilter = null; // company_id filter or null
+
+// --- File collection ---
+function addFiles(fileList) {
+  for (const f of fileList) {
+    if (f.name.endsWith('.xlsx')) {
+      // Use relative path as key to handle duplicate filenames across subfolders
+      const key = f.webkitRelativePath || f._dropPath || f.name;
+      collectedFiles.set(key, f);
+    }
+  }
+  updateFileCount();
+}
+function updateFileCount() {
+  const n = collectedFiles.size;
+  if (n > 0) {
+    $fileCount.classList.remove('hidden');
+    $fileCount.innerHTML = `<strong>${n}</strong> .xlsx file${n !== 1 ? 's' : ''} selected`;
+    $btnProcess.disabled = false; $btnClear.disabled = false;
+  } else {
+    $fileCount.classList.add('hidden');
+    $btnProcess.disabled = true; $btnClear.disabled = true;
+  }
+}
+
+// --- Recursive folder traversal for drag-and-drop ---
+function readEntryAsFile(fileEntry) {
+  return new Promise((resolve, reject) => fileEntry.file(resolve, reject));
+}
+
+function readEntriesAll(dirReader) {
+  // dirReader.readEntries returns max ~100 at a time, so we must loop
+  return new Promise((resolve, reject) => {
+    const all = [];
+    (function read() {
+      dirReader.readEntries(entries => {
+        if (entries.length === 0) return resolve(all);
+        all.push(...entries);
+        read();
+      }, reject);
+    })();
+  });
+}
+
+async function traverseEntry(entry, results, pathPrefix) {
+  if (entry.isFile) {
+    if (entry.name.endsWith('.xlsx')) {
+      try {
+        const file = await readEntryAsFile(entry);
+        // Attach full path so we can use it as a unique key
+        file._dropPath = (pathPrefix ? pathPrefix + '/' : '') + entry.name;
+        results.push(file);
+      } catch (_) { /* skip unreadable */ }
+    }
+  } else if (entry.isDirectory) {
+    const subPath = (pathPrefix ? pathPrefix + '/' : '') + entry.name;
+    const entries = await readEntriesAll(entry.createReader());
+    for (const child of entries) {
+      await traverseEntry(child, results, subPath);
+    }
+  }
+}
+
+async function handleDrop(e) {
+  e.preventDefault();
+  $dropZone.classList.remove('dragover');
+
+  const items = e.dataTransfer.items;
+  if (!items) { addFiles(e.dataTransfer.files); return; }
+
+  // Collect entries (must be done synchronously before awaiting)
+  const entries = [];
+  for (let i = 0; i < items.length; i++) {
+    const entry = items[i].webkitGetAsEntry && items[i].webkitGetAsEntry();
+    if (entry) entries.push(entry);
+  }
+
+  if (entries.length === 0) { addFiles(e.dataTransfer.files); return; }
+
+  // Recursively traverse all entries
+  const files = [];
+  for (const entry of entries) {
+    await traverseEntry(entry, files);
+  }
+  addFiles(files);
+}
+
+$dropZone.addEventListener('dragover', e => { e.preventDefault(); $dropZone.classList.add('dragover'); });
+$dropZone.addEventListener('dragleave', () => $dropZone.classList.remove('dragover'));
+$dropZone.addEventListener('drop', handleDrop);
+$inputFiles.addEventListener('change', () => addFiles($inputFiles.files));
+$inputFolder.addEventListener('change', () => addFiles($inputFolder.files));
+
+$btnClear.addEventListener('click', () => {
+  collectedFiles.clear(); $inputFiles.value = ''; $inputFolder.value = '';
+  $secProcessing.classList.add('hidden'); $secResults.classList.add('hidden');
+  $logArea.innerHTML = ''; csvBlob = null; allRows = []; previewFilter = null;
+  updateFileCount();
+});
+
+function log(msg, cls = 'log-info') {
+  const div = document.createElement('div');
+  div.className = cls; div.textContent = msg;
+  $logArea.appendChild(div); $logArea.scrollTop = $logArea.scrollHeight;
+}
+
+function showToast(msg) {
+  $toast.textContent = msg; $toast.classList.add('show');
+  setTimeout(() => $toast.classList.remove('show'), 2000);
+}
+
+// --- Tabs ---
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    $(btn.dataset.tab).classList.add('active');
+  });
+});
+
+// --- Preview table ---
+const NUM_FIELDS = new Set([
+  'roe','operating_margin','net_profit_margin','asset_turnover','soliditet','leverage',
+  'revenue_growth','net_income','dividends','revenue','total_assets','total_equity',
+  'employees','debt_ratio','ebit','personnel_costs','retention_ratio','sgr','dupont_check',
+  'completeness','excess_growth',
+  'kassalikviditet','rantetackningsgrad','gross_margin','return_on_assets',
+  'revenue_per_employee','net_revenue','ebitda','cash','short_term_debt',
+  'long_term_debt','bank_debt_short','bank_debt_long','working_capital'
+]);
+
+function renderPreview() {
+  const filtered = previewFilter
+    ? allRows.filter(r => r.company_id === previewFilter)
+    : allRows;
+  const previewRows = filtered.slice(0, 50);
+
+  // Filter bar
+  if (previewFilter) {
+    const name = allRows.find(r => r.company_id === previewFilter)?.company_name || previewFilter;
+    $filterBar.classList.remove('hidden');
+    $filterBar.innerHTML = `<span class="filter-label">Showing: ${name} (${previewFilter})<button id="btn-clear-filter" title="Clear filter">&times;</button></span>`;
+    $('btn-clear-filter').addEventListener('click', () => { previewFilter = null; renderPreview(); });
+  } else {
+    $filterBar.classList.add('hidden');
+  }
+
+  const thRow = CSV_COLUMNS.map(c => `<th>${c}</th>`).join('');
+  const tbodyRows = previewRows.map(r => {
+    const cells = CSV_COLUMNS.map(col => {
+      const v = r[col];
+      const isNum = NUM_FIELDS.has(col);
+      // Company ID / name are clickable
+      if ((col === 'company_id' || col === 'company_name') && !previewFilter) {
+        const display = v != null ? String(v).replace(/</g, '&lt;') : '';
+        return `<td class="clickable" data-company="${r.company_id}">${display}</td>`;
+      }
+      // dupont_valid coloring
+      if (col === 'dupont_valid') {
+        if (v === 'OK') return `<td class="val-ok">OK</td>`;
+        if (v === 'CHECK') return `<td class="val-check">CHECK</td>`;
+        return `<td></td>`;
+      }
+      if (v === null || v === undefined) return `<td class="${isNum ? 'num' : ''}"></td>`;
+      if (typeof v === 'number') {
+        const display = Number.isInteger(v) ? String(v) : v.toFixed(2);
+        return `<td class="num">${display}</td>`;
+      }
+      return `<td>${String(v).replace(/</g, '&lt;')}</td>`;
+    }).join('');
+    return `<tr>${cells}</tr>`;
+  }).join('');
+
+  $tableWrap.innerHTML = `<table><thead><tr>${thRow}</tr></thead><tbody>${tbodyRows}</tbody></table>`;
+
+  const totalShown = previewRows.length;
+  const totalAvail = filtered.length;
+  if (previewFilter) {
+    $previewNote.textContent = `Showing all ${totalAvail} year(s) for this company.`;
+  } else if (totalAvail > 50) {
+    $previewNote.textContent = `Showing first 50 of ${totalAvail} rows. Download CSV for complete data.`;
+  } else {
+    $previewNote.textContent = `Showing all ${totalAvail} rows.`;
+  }
+
+  // Click handler for company filtering
+  $tableWrap.querySelectorAll('td.clickable').forEach(td => {
+    td.addEventListener('click', () => {
+      previewFilter = td.dataset.company;
+      renderPreview();
+    });
+  });
+}
+
+// --- Copy to clipboard ---
+$btnCopy.addEventListener('click', () => {
+  const filtered = previewFilter ? allRows.filter(r => r.company_id === previewFilter) : allRows.slice(0, 50);
+  const lines = [CSV_COLUMNS.join('\t')];
+  for (const row of filtered) {
+    lines.push(CSV_COLUMNS.map(col => {
+      const v = row[col];
+      if (v === null || v === undefined || v === '') return '';
+      if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(4);
+      return String(v);
+    }).join('\t'));
+  }
+  navigator.clipboard.writeText(lines.join('\n')).then(
+    () => showToast('Copied to clipboard'),
+    () => showToast('Copy failed — check browser permissions')
+  );
+});
+
+// --- Data Quality tab ---
+function renderQuality(rows) {
+  const companyIds = [...new Set(rows.map(r => r.company_id))];
+
+  // 1. Low completeness companies (any year with completeness < 3)
+  const lowComplete = [];
+  for (const id of companyIds) {
+    const cRows = rows.filter(r => r.company_id === id);
+    const bad = cRows.filter(r => r.completeness < 3);
+    if (bad.length > 0) {
+      lowComplete.push({
+        name: cRows[0].company_name, id,
+        badYears: bad.map(r => r.year),
+        totalYears: cRows.length,
+      });
+    }
+  }
+
+  // 2. DuPont failures
+  const dupontFails = rows.filter(r => r.dupont_valid === 'CHECK');
+  const dupontByCompany = {};
+  for (const r of dupontFails) {
+    if (!dupontByCompany[r.company_id]) dupontByCompany[r.company_id] = { name: r.company_name, years: [] };
+    dupontByCompany[r.company_id].years.push(r.year);
+  }
+
+  // 3. Companies with few years
+  const fewYears = [];
+  for (const id of companyIds) {
+    const cRows = rows.filter(r => r.company_id === id);
+    if (cRows.length <= 2) {
+      fewYears.push({ name: cRows[0].company_name, id, count: cRows.length });
+    }
+  }
+
+  // Render
+  let html = '';
+
+  // Low completeness
+  html += `<div class="quality-section"><h3>Low Data Completeness (completeness &lt; 3 of 5 core fields)</h3>`;
+  if (lowComplete.length === 0) {
+    html += `<p class="quality-empty">All company-years have at least 3 of 5 core DuPont fields.</p>`;
+  } else {
+    html += `<table class="quality-table"><thead><tr><th>Company</th><th>ID</th><th>Affected years</th><th>Total years</th></tr></thead><tbody>`;
+    for (const c of lowComplete) {
+      html += `<tr><td>${c.name}</td><td>${c.id}</td><td>${c.badYears.join(', ')}</td><td>${c.totalYears}</td></tr>`;
+    }
+    html += `</tbody></table>`;
+  }
+  html += `</div>`;
+
+  // DuPont validation failures
+  html += `<div class="quality-section"><h3>DuPont Validation Failures (|calculated - reported ROE| &ge; 5pp)</h3>`;
+  const dpEntries = Object.values(dupontByCompany);
+  if (dpEntries.length === 0) {
+    html += `<p class="quality-empty">All company-years pass DuPont validation.</p>`;
+  } else {
+    html += `<table class="quality-table"><thead><tr><th>Company</th><th>Failed years</th><th>Status</th></tr></thead><tbody>`;
+    for (const c of dpEntries) {
+      html += `<tr><td>${c.name}</td><td>${c.years.join(', ')}</td><td><span class="tag tag-warn">CHECK</span></td></tr>`;
+    }
+    html += `</tbody></table>`;
+  }
+  html += `</div>`;
+
+  // Few years
+  html += `<div class="quality-section"><h3>Companies with Limited Data (&le; 2 years)</h3>`;
+  if (fewYears.length === 0) {
+    html += `<p class="quality-empty">All companies have 3 or more years of data.</p>`;
+  } else {
+    html += `<table class="quality-table"><thead><tr><th>Company</th><th>ID</th><th>Years available</th></tr></thead><tbody>`;
+    for (const c of fewYears) {
+      html += `<tr><td>${c.name}</td><td>${c.id}</td><td>${c.count}</td></tr>`;
+    }
+    html += `</tbody></table>`;
+  }
+  html += `</div>`;
+
+  // Summary stats
+  const totalRows = rows.length;
+  const okCount = rows.filter(r => r.dupont_valid === 'OK').length;
+  const checkCount = dupontFails.length;
+  const emptyCount = rows.filter(r => r.dupont_valid === '').length;
+  const avgCompleteness = (rows.reduce((s, r) => s + r.completeness, 0) / totalRows).toFixed(1);
+  html += `<div class="quality-section"><h3>Summary</h3>`;
+  html += `<table class="quality-table"><thead><tr><th>Metric</th><th>Value</th></tr></thead><tbody>`;
+  html += `<tr><td>DuPont OK</td><td><span class="tag tag-ok">${okCount}</span> / ${totalRows} rows</td></tr>`;
+  html += `<tr><td>DuPont CHECK</td><td><span class="tag tag-warn">${checkCount}</span> / ${totalRows} rows</td></tr>`;
+  html += `<tr><td>DuPont N/A (insufficient data)</td><td>${emptyCount} rows</td></tr>`;
+  html += `<tr><td>Average completeness</td><td>${avgCompleteness} / 5</td></tr>`;
+  html += `<tr><td>Companies with low completeness</td><td>${lowComplete.length} / ${companyIds.length}</td></tr>`;
+  html += `</tbody></table></div>`;
+
+  $tabQuality.innerHTML = html;
+}
+
+// ============================================================
+// Process
+// ============================================================
+$btnProcess.addEventListener('click', async () => {
+  $secProcessing.classList.remove('hidden');
+  $secResults.classList.add('hidden');
+  $logArea.innerHTML = '';
+  csvBlob = null; allRows = []; previewFilter = null;
+  $btnProcess.disabled = true;
+
+  const files = Array.from(collectedFiles.values());
+  const total = files.length;
+  let processed = 0;
+  const parsedResults = [];
+  const warnings = [];
+  let errorCount = 0;
+
+  log(`Starting: ${total} file(s) to process`);
+
+  for (const file of files) {
+    try {
+      const ab = await file.arrayBuffer();
+      const result = parseFile(ab, file.name);
+      parsedResults.push(result);
+      const src = result.metadata.data_source;
+      const yrs = result.yearData.length;
+      const name = result.metadata.company_name;
+      log(`OK  ${file.name} -> ${name} (${src}, ${yrs} yrs)`, 'log-ok');
+    } catch (err) {
+      const msg = err.message || String(err);
+      if (msg.includes('Bokslutsdata')) {
+        log(`SKIP  ${file.name}: no Bokslutsdata sheet`, 'log-warn');
+        warnings.push(`${file.name}: no "Bokslutsdata" sheet — skipped`);
+      } else {
+        log(`ERR  ${file.name}: ${msg}`, 'log-err');
+        warnings.push(`${file.name}: ${msg}`);
+        errorCount++;
+      }
+    }
+    processed++;
+    $progressBar.style.width = (processed / total * 100) + '%';
+    $progressLabel.textContent = `${processed} / ${total} files`;
+    await new Promise(r => setTimeout(r, 0));
+  }
+
+  if (parsedResults.length === 0) {
+    log('No files were parsed successfully.', 'log-err');
+    $btnProcess.disabled = false;
+    return;
+  }
+
+  log(`Grouping ${parsedResults.length} parsed file(s)...`);
+  const merged = groupFiles(parsedResults);
+
+  // Compute quality columns (may add dividend warnings)
+  computeQualityColumns(merged, warnings);
+
+  // Filter empty rows
+  const rows = merged.filter(r => !rowIsEmpty(r));
+  const skippedEmpty = merged.length - rows.length;
+  if (skippedEmpty > 0) {
+    log(`Dropped ${skippedEmpty} company-year(s) with all-null data`, 'log-warn');
+    warnings.push(`${skippedEmpty} company-year row(s) dropped (all values null)`);
+  }
+
+  // Sort: company_id asc, year desc
+  rows.sort((a, b) => {
+    if (a.company_id < b.company_id) return -1;
+    if (a.company_id > b.company_id) return 1;
+    return b.year.localeCompare(a.year);
+  });
+
+  allRows = rows;
+
+  // Log Koncern/Bolaget decisions
+  const companyIds = [...new Set(rows.map(r => r.company_id))];
+  for (const id of companyIds) {
+    const companyRows = rows.filter(r => r.company_id === id);
+    const sources = [...new Set(companyRows.map(r => r.data_source))];
+    const name = companyRows[0].company_name;
+    if (sources.length > 1) {
+      const kYears = companyRows.filter(r => r.data_source === 'Koncern').map(r => r.year);
+      const bYears = companyRows.filter(r => r.data_source === 'Bolaget').map(r => r.year);
+      log(`  ${name}: Koncern [${kYears.join(', ')}], Bolaget [${bYears.join(', ')}]`, 'log-info');
+    }
+  }
+
+  // Sparse data warnings
+  for (const id of companyIds) {
+    const companyRows = rows.filter(r => r.company_id === id);
+    const dataFields = CSV_COLUMNS.filter(f =>
+      !['company_id','company_name','year','data_source','dupont_valid','completeness','excess_growth'].includes(f));
+    const nullRatio = companyRows.reduce((sum, r) => {
+      const nulls = dataFields.filter(f => r[f] === null || r[f] === undefined).length;
+      return sum + nulls / dataFields.length;
+    }, 0) / companyRows.length;
+    if (nullRatio > 0.5) {
+      warnings.push(`${companyRows[0].company_name} (${id}): >${Math.round(nullRatio * 100)}% of data fields are missing`);
+    }
+  }
+
+  // Build CSV
+  const csv = buildCSV(rows);
+  csvBlob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  log(`Done. ${rows.length} rows for ${companyIds.length} companies.`, 'log-ok');
+
+  // --- Render results ---
+  $secResults.classList.remove('hidden');
+
+  const allYearsSet = [...new Set(rows.map(r => r.year))].sort();
+  const koncernCount = rows.filter(r => r.data_source === 'Koncern').length;
+  const bolagetCount = rows.filter(r => r.data_source === 'Bolaget').length;
+  const dupontOk = rows.filter(r => r.dupont_valid === 'OK').length;
+  const avgCompl = (rows.reduce((s, r) => s + r.completeness, 0) / rows.length).toFixed(1);
+
+  $statsGrid.innerHTML = [
+    { label: 'Companies', value: companyIds.length },
+    { label: 'Company-years', value: rows.length },
+    { label: 'Year range', value: allYearsSet[0] + ' — ' + allYearsSet[allYearsSet.length - 1] },
+    { label: 'Koncern rows', value: koncernCount, detail: `${bolagetCount} Bolaget` },
+    { label: 'DuPont OK', value: dupontOk + ' / ' + rows.length, detail: `Avg completeness: ${avgCompl}/5` },
+    { label: 'Errors', value: errorCount },
+  ].map(s => `
+    <div class="stat-card">
+      <div class="label">${s.label}</div>
+      <div class="value">${s.value}</div>
+      ${s.detail ? `<div class="detail">${s.detail}</div>` : ''}
+    </div>
+  `).join('');
+
+  if (warnings.length > 0) {
+    $warningsContainer.innerHTML = `
+      <div class="warnings-panel">
+        <h3>Warnings (${warnings.length})</h3>
+        <ul>${warnings.map(w => `<li>${w.replace(/</g, '&lt;')}</li>`).join('')}</ul>
+      </div>`;
+  } else {
+    $warningsContainer.innerHTML = '';
+  }
+
+  renderPreview();
+  renderQuality(rows);
+
+  // Reset to preview tab
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.querySelector('[data-tab="tab-preview"]').classList.add('active');
+  $('tab-preview').classList.add('active');
+
+  $btnProcess.disabled = false;
+});
+
+// Download
+$btnDownload.addEventListener('click', () => {
+  if (!csvBlob) return;
+  const date = new Date().toISOString().slice(0, 10);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(csvBlob);
+  a.download = `startup_financial_data_${date}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+</script>
+</body>
+</html>
